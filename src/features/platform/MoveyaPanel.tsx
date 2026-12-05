@@ -18,6 +18,7 @@ import {
   CONTENT_STATUSES, CONTENT_STATUS_LABEL, CONTENT_CHANNELS, CONTENT_CHANNEL_LABEL,
 } from '../../lib/platform';
 import { FOUNDER_CODE } from '../../lib/plans';
+import { cancelSubscription } from '../../lib/payments';
 
 // Panel de CREADOR (dueño de Move yA). Página independiente, oculta y protegida
 // (solo platform_owner). Dos pestañas: Resumen del negocio y gestión del
@@ -172,7 +173,10 @@ function ResumenTab() {
   const [leads, setLeads] = useState<MoveyaLead[]>([]);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(false);
+  const [cancelId, setCancelId] = useState<string | null>(null); // estudio pidiendo confirmación
+  const [cancelBusy, setCancelBusy] = useState(false);
 
+  const reloadOverview = () => fetchMoveyaOverview().then((r) => setRows(r)).catch(() => {});
   useEffect(() => {
     fetchMoveyaOverview()
       .then((r) => { setRows(r); if (!r.length) setErr(true); })
@@ -181,6 +185,16 @@ function ResumenTab() {
     fetchMoveyaPayments(5).then(setPays).catch(() => {});
     fetchLeads().then(setLeads).catch(() => {});
   }, []);
+
+  // Cancelar el cobro recurrente de un estudio (como dueño de plataforma).
+  const cancelStudio = async (id: string) => {
+    setCancelBusy(true);
+    const res = await cancelSubscription(id);
+    setCancelBusy(false);
+    setCancelId(null);
+    if (res.ok) { notifySuccess('Suscripción cancelada: ya no se le cobrará.'); void reloadOverview(); }
+    else notifyError('cancelar suscripción', res.error ?? 'No se pudo cancelar.');
+  };
 
   const m = useMemo(() => {
     const paying = rows.filter((r) => r.status === 'ACTIVE');
@@ -343,6 +357,21 @@ function ResumenTab() {
                   </p>
                 </div>
               </div>
+
+              {/* Cancelar cobro recurrente del estudio (dueño de plataforma) */}
+              {r.status && r.status !== 'CANCELED' && (
+                <div className="mt-3 border-t border-cream-dark pt-2">
+                  {cancelId === r.id ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs text-ink">¿Cancelar el cobro de <b>{r.name}</b>? No se le volverá a cobrar.</span>
+                      <button disabled={cancelBusy} onClick={() => cancelStudio(r.id)} className="rounded-full bg-red-600 px-3 py-1 text-xs font-semibold text-cream hover:opacity-90 disabled:opacity-60">{cancelBusy ? 'Cancelando…' : 'Sí, cancelar'}</button>
+                      <button disabled={cancelBusy} onClick={() => setCancelId(null)} className="rounded-full px-3 py-1 text-xs font-semibold text-ink-soft hover:bg-cream-dark/40">No</button>
+                    </div>
+                  ) : (
+                    <button onClick={() => setCancelId(r.id)} className="text-xs font-medium text-ink-faint underline underline-offset-2 hover:text-red-600">Cancelar cobro</button>
+                  )}
+                </div>
+              )}
             </Card>
           );
         })}

@@ -9,7 +9,8 @@ import {
   planPriceCur, annualPerMonthCur, annualSavingsCur, CURRENCY_SUFFIX,
   type BillingInterval, type Currency,
 } from '../../lib/plans';
-import { startCheckout, type PayProvider } from '../../lib/payments';
+import { startCheckout, cancelSubscription, type PayProvider } from '../../lib/payments';
+import { notifySuccess, notifyError } from '../../lib/notify';
 import type { PlanId } from '../../lib/types';
 
 // Formato de precio: USD con 2 decimales; MXN en pesos enteros.
@@ -20,8 +21,10 @@ const money = (n: number, c: Currency = 'USD') =>
 // promo de lanzamiento ($1 · 14 días con acceso Premium) y programa Fundador
 // (primeros 10). El cobro del plan se hace en la página segura de Stripe.
 export default function SubscriptionScreen() {
-  const { currentStudio } = useStore();
+  const { currentStudio, reloadData } = useStore();
   const [busy, setBusy] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [billing, setBilling] = useState<BillingInterval>('monthly');
   // Proveedor de cobro: Stripe (USD) o Mercado Pago (MXN). El estudio elige.
   const [provider, setProvider] = useState<PayProvider>('stripe');
@@ -67,6 +70,18 @@ export default function SubscriptionScreen() {
     const ok = await startCheckout(provider, { kind: 'promo' });
     if (!ok) setBusy(false); // si funciona, redirige a la página de pago
   };
+
+  // Cancelar la suscripción recurrente (corta el cobro en la pasarela).
+  const doCancel = async () => {
+    setCancelling(true);
+    const res = await cancelSubscription();
+    setCancelling(false);
+    setConfirmCancel(false);
+    if (res.ok) { notifySuccess('Suscripción cancelada. No se te volverá a cobrar.'); reloadData(); }
+    else notifyError('cancelar suscripción', res.error ?? 'No se pudo cancelar.');
+  };
+  // ¿Hay una suscripción recurrente viva que se pueda cancelar?
+  const hasRecurring = !!(sub.mpPreapprovalId || sub.stripeSubscriptionId) && sub.status !== 'CANCELED';
 
   const trialEndsAt = sub.trialEndsAt ?? sub.currentPeriodEnd;
   const active = isSubscriptionActive(currentStudio);
@@ -119,6 +134,39 @@ export default function SubscriptionScreen() {
             Tu acceso al panel está <strong>limitado al inicio</strong> hasta que registres tu pago.
             Aprovecha la oferta de bienvenida o elige un plan.
           </p>
+        )}
+
+        {/* Cancelar suscripción recurrente */}
+        {hasRecurring && (
+          <div className="mt-4 border-t border-cream-dark pt-3">
+            {!confirmCancel ? (
+              <button
+                onClick={() => setConfirmCancel(true)}
+                className="text-xs font-medium text-ink-faint underline underline-offset-2 hover:text-red-600"
+              >
+                Cancelar suscripción
+              </button>
+            ) : (
+              <div className="rounded-2xl bg-red-50 p-3 ring-1 ring-red-100">
+                <p className="text-sm text-ink">
+                  Al cancelar: <strong>no se te vuelve a cobrar</strong> y tu suscripción queda cancelada.
+                  Podrás volver a suscribirte cuando quieras.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button variant="secondary" disabled={cancelling} onClick={() => setConfirmCancel(false)}>
+                    No, seguir suscrito
+                  </Button>
+                  <button
+                    disabled={cancelling}
+                    onClick={doCancel}
+                    className="rounded-2xl bg-red-600 px-4 py-2 text-sm font-semibold text-cream hover:opacity-90 disabled:opacity-60"
+                  >
+                    {cancelling ? 'Cancelando…' : 'Sí, cancelar'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         )}
       </Card>
 
