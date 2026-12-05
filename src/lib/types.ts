@@ -146,6 +146,10 @@ export interface Subscription {
   billingInterval?: 'monthly' | 'annual'; // periodo de cobro del plan (mensual por defecto)
   provider?: 'stripe' | 'mercadopago'; // proveedor con el que paga la suscripción
   mpPreapprovalId?: string; // id de la suscripción en Mercado Pago (si aplica)
+  stripeSubscriptionId?: string; // id de la suscripción en Stripe (si aplica)
+  stripeCustomerId?: string; // id del cliente en Stripe (si aplica)
+  cancelAtPeriodEnd?: boolean; // se canceló el cobro recurrente (no se vuelve a cobrar)
+  canceledAt?: string; // cuándo se canceló la suscripción
   trialEndsAt: string; // fin de la prueba
   currentPeriodEnd: string; // acceso hasta esta fecha
 }

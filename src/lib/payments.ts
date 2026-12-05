@@ -154,6 +154,29 @@ export async function cancelMembership(userPackageId: string): Promise<boolean> 
   }
 }
 
+// Cancela la SUSCRIPCIÓN SaaS del estudio en la pasarela (Mercado Pago/Stripe)
+// para que NO se le vuelva a cobrar. Deja el estudio en estado Cancelado.
+export async function cancelSubscription(studioId?: string): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const { data, error } = await supabase.functions.invoke('cancel-subscription', { body: studioId ? { studioId } : {} });
+    const d = data as { ok?: boolean; error?: string } | null;
+    if (error || d?.ok === false) {
+      let detail = d?.error || error?.message || 'No se pudo cancelar';
+      try {
+        const ctx = (error as { context?: Response } | null)?.context;
+        if (ctx && typeof ctx.clone === 'function') {
+          const b = await ctx.clone().json();
+          if (b?.error) detail = String(b.error);
+        }
+      } catch { /* sin cuerpo JSON */ }
+      return { ok: false, error: detail };
+    }
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: String((e as Error)?.message ?? e) };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Stripe Connect: cada estudio conecta su propia cuenta para recibir los pagos
 // de sus alumnos directo en su banco (la app no toca ese dinero).
